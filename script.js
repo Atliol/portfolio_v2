@@ -177,7 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.dataset.theme = theme;
     if (themeToggle) {
       themeToggle.setAttribute('aria-label', `Switch to ${isLight ? 'dark' : 'light'} theme`);
-      themeToggle.title = `Switch to ${isLight ? 'dark' : 'light'} theme`;
+      themeToggle.title = `Switch to ${isLight ? 'dark' : 'light'} theme. Drag to move.`;
       themeToggle.innerHTML = `<i class="bi ${isLight ? 'bi-moon-fill' : 'bi-sun-fill'}" aria-hidden="true"></i>`;
     }
     localStorage.setItem('site_theme', theme);
@@ -185,8 +185,86 @@ document.addEventListener('DOMContentLoaded', () => {
 
   setTheme(initialTheme);
   if (themeToggle) {
-    themeToggle.addEventListener('click', () => {
+    let dragState = null;
+    let ignorePointerClick = false;
+
+    function clampPosition(left, top) {
+      return {
+        left: Math.max(0, Math.min(left, window.innerWidth - themeToggle.offsetWidth)),
+        top: Math.max(0, Math.min(top, window.innerHeight - themeToggle.offsetHeight))
+      };
+    }
+
+    function setPosition(left, top) {
+      const position = clampPosition(left, top);
+      themeToggle.style.left = `${position.left}px`;
+      themeToggle.style.top = `${position.top}px`;
+      themeToggle.style.right = 'auto';
+      themeToggle.style.bottom = 'auto';
+      return position;
+    }
+
+    const savedPosition = localStorage.getItem('theme_toggle_position');
+    if (savedPosition) {
+      const coordinates = savedPosition.split(',').map(Number);
+      if (coordinates.length === 2 && coordinates.every(Number.isFinite)) {
+        setPosition(coordinates[0], coordinates[1]);
+      }
+    }
+
+    themeToggle.addEventListener('click', (event) => {
+      if (ignorePointerClick && event.detail > 0) {
+        ignorePointerClick = false;
+        return;
+      }
       setTheme(document.body.dataset.theme === 'light' ? 'dark' : 'light');
+    });
+
+    themeToggle.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      ignorePointerClick = false;
+      const bounds = themeToggle.getBoundingClientRect();
+      dragState = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        left: bounds.left,
+        top: bounds.top,
+        moved: false
+      };
+      themeToggle.setPointerCapture(event.pointerId);
+    });
+
+    themeToggle.addEventListener('pointermove', (event) => {
+      if (!dragState || dragState.pointerId !== event.pointerId) return;
+
+      const deltaX = event.clientX - dragState.startX;
+      const deltaY = event.clientY - dragState.startY;
+      if (!dragState.moved && Math.hypot(deltaX, deltaY) < 5) return;
+
+      dragState.moved = true;
+      setPosition(dragState.left + deltaX, dragState.top + deltaY);
+    });
+
+    function finishDragging(event) {
+      if (!dragState || dragState.pointerId !== event.pointerId) return;
+      if (dragState.moved) {
+        const bounds = themeToggle.getBoundingClientRect();
+        localStorage.setItem('theme_toggle_position', `${bounds.left},${bounds.top}`);
+        ignorePointerClick = true;
+      }
+      dragState = null;
+    }
+
+    themeToggle.addEventListener('pointerup', finishDragging);
+    themeToggle.addEventListener('pointercancel', finishDragging);
+
+    window.addEventListener('resize', () => {
+      if (themeToggle.style.left && themeToggle.style.top) {
+        const bounds = themeToggle.getBoundingClientRect();
+        const position = setPosition(bounds.left, bounds.top);
+        localStorage.setItem('theme_toggle_position', `${position.left},${position.top}`);
+      }
     });
   }
 

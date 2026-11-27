@@ -295,3 +295,81 @@ document.addEventListener('DOMContentLoaded', () => {
     console.error('Diagnostics failed', e);
   }
 })();
+
+(function initWaterRipples() {
+  const canvas = document.querySelector('.water-ripple-canvas');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finePointer = window.matchMedia('(any-hover: hover) and (any-pointer: fine)').matches;
+
+  if (!canvas || reducedMotion || !finePointer) return;
+
+  const context = canvas.getContext('2d');
+  if (!context) return;
+
+  const ripples = [];
+  let animationFrame = 0;
+  let lastPointer = null;
+  let lastRippleTime = -Infinity;
+  let pixelRatio = 1;
+
+  function resizeCanvas() {
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(window.innerWidth * pixelRatio);
+    canvas.height = Math.round(window.innerHeight * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  }
+
+  function drawRipples(now) {
+    animationFrame = 0;
+    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    for (let index = ripples.length - 1; index >= 0; index--) {
+      const ripple = ripples[index];
+      const progress = (now - ripple.startedAt) / 950;
+
+      if (progress >= 1) {
+        ripples.splice(index, 1);
+        continue;
+      }
+
+      const easedProgress = 1 - Math.pow(1 - progress, 2);
+      const radius = easedProgress * 120;
+      const opacity = Math.pow(1 - progress, 1.6) * 0.28;
+      const color = document.body.dataset.theme === 'light' ? '39, 124, 59' : '67, 223, 130';
+
+      [1, 0.76, 0.52].forEach((scale, ringIndex) => {
+        context.beginPath();
+        context.arc(ripple.x, ripple.y, Math.max(1, radius * scale), 0, Math.PI * 2);
+        context.strokeStyle = `rgba(${color}, ${opacity * (1 - ringIndex * 0.22)})`;
+        context.lineWidth = 1.5 - progress * 0.5;
+        context.stroke();
+      });
+    }
+
+    if (ripples.length) {
+      animationFrame = window.requestAnimationFrame(drawRipples);
+    }
+  }
+
+  function addRipple(event) {
+    if (event.pointerType === 'touch') return;
+
+    const now = performance.now();
+    const point = { x: event.clientX, y: event.clientY };
+    if (lastPointer && Math.hypot(point.x - lastPointer.x, point.y - lastPointer.y) < 20) return;
+    if (now - lastRippleTime < 55) return;
+
+    lastPointer = point;
+    lastRippleTime = now;
+    ripples.push({ ...point, startedAt: now });
+    if (ripples.length > 10) ripples.shift();
+
+    if (!animationFrame) {
+      animationFrame = window.requestAnimationFrame(drawRipples);
+    }
+  }
+
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas, { passive: true });
+  window.addEventListener('pointermove', addRipple, { passive: true });
+})();
